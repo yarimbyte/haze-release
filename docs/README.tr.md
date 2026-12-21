@@ -4,8 +4,8 @@
 
 Yazılım güncellemesini izler, nasıl bittiğini bir kez bildirir.
 
-> 🚧 **Yapım aşamasında: burada henüz kod yok.** İlk hâli kendi evimde çalışıyor, sizin de kurabileceğiniz bir şeye
-> dönüştürüyorum.
+> 🚧 **Yapım aşamasında: burada henüz kod yok.** İlk hâli kendi sistemimizde çalışıyor, sizin de kurabileceğiniz bir
+> araca dönüştürüyoruz.
 
 ## Kimin işine yarar?
 
