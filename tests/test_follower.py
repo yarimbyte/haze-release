@@ -22,9 +22,11 @@ class FollowerTest(unittest.TestCase):
         self.state = {}
         self.told = []
         self.now = 1_000_000.0
+        # The tests move the time themselves, so none of them has to wait.
         clock = mock.patch("haze_release.time.time", lambda: self.now)
         clock.start()
         self.addCleanup(clock.stop)
+        # Failures are part of these tests; their log lines would only hide a real one.
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
 
@@ -108,6 +110,7 @@ class FollowerTest(unittest.TestCase):
     def test_a_failed_reading_is_tried_again(self):
         follower = self.follower()
         follower.start("site-2.4")
+        # An error, no answer, and a word that is not a Status.
         for unreadable in (OSError("no network"), None, "finished"):
             self.state["site-2.4"] = unreadable
             self.assertEqual(follower.check(), [])
@@ -149,6 +152,7 @@ class FollowerTest(unittest.TestCase):
         self.assertEqual([(r.name, r.notified) for r in follower.history()], [("a", False), ("b", True)])
 
     def test_an_end_that_another_follower_took_meanwhile_is_left_to_it(self):
+        # The second follower reports the end while the first one is still reading.
         other = self.follower()
 
         def read(name):
@@ -178,6 +182,7 @@ class FollowerTest(unittest.TestCase):
 class ProcessTest(unittest.TestCase):
     """The same promises with real processes on one store."""
 
+    # "die" leaves the process without any cleanup, as a crash or a power cut would.
     SCRIPT = textwrap.dedent(
         """
         import os, sys

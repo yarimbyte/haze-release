@@ -6,6 +6,8 @@ permissions:
   contents: read
 jobs:
   target:
+    # Renaming a merged pull request would check it again, and by then its version is always released.
+    if: github.event.pull_request.state == 'open'
     name: target branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
