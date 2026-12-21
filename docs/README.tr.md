@@ -18,7 +18,7 @@ Arada bilgisayar yeniden başlasa da aynı sonucu ikinci kez bildirmez.
 Python 3.10 ya da üstü yeter, başka kütüphane istemez:
 
 ```sh
-pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.0"
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.1"
 ```
 
 ## Kullanım
@@ -52,6 +52,11 @@ while True:
 ```
 
 Döngü yazmanız şart değil: `check()` cron'dan ya da uygulamanızdaki bir zamanlayıcıdan çağrılınca da aynı çalışır.
+
+Yukarıdaki örnek bir kez sonuna kadar çalıştırıldı, sonra yeniden başlatıldı. `history.py`, `follower.history()`
+çıktısını yazdıran birkaç satır:
+
+![Terminal: güncellemenin bittiği bir kez bildiriliyor, yeniden başlatınca ikinci kez bildirilmiyor](images/terminal.png)
 
 ## Bir güncelleme nasıl bitebilir?
 

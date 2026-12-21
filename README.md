@@ -18,7 +18,7 @@ time, also when the computer restarts in between.
 Python 3.10 or newer, no other dependency:
 
 ```sh
-pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.0"
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.1"
 ```
 
 ## Use
@@ -52,6 +52,11 @@ while True:
 ```
 
 You do not need a loop of your own: calling `check()` from cron or from a timer in your app works the same.
+
+The example above, run once to the end and then started again. `history.py` is a few lines that print
+`follower.history()`:
+
+![A terminal: the update is reported as done once, and nothing is reported after a restart](docs/images/terminal.png)
 
 ## How an update can end
 
