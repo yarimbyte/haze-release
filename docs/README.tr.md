@@ -2,8 +2,6 @@
 
 [🇬🇧 English](../README.md)
 
-**Bir yazılım güncellemesini izler, gerçekten nasıl bittiğini bir kez söyler.**
-
 "Güncelleme başladı" haber değildir. "Yayında" ya da "olmadı, geri alındı" haberdir. Bu araç gerçek sonu bekler ve tam bir kez söyler.
 
 > 🚧 **Yapım aşamasında: burada henüz kod yok.** İlk hâli kendi evimde çalışıyor, sizin de kurabileceğiniz bir şeye

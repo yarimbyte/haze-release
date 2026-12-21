@@ -2,8 +2,6 @@
 
 [🇹🇷 Türkçe](docs/README.tr.md)
 
-**Watches a software update and tells you once how it really ended.**
-
 "Update started" is not news. "It is live" or "it failed and was rolled back" is. This waits for the real ending and tells you exactly once.
 
 > 🚧 **In progress: there is no code here yet.** A first version runs in my own home; I am turning it into something you
