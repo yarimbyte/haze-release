@@ -4,8 +4,8 @@
 
 Follows a software update and reports once how it ended.
 
-> 🚧 **In progress: there is no code here yet.** A first version already runs in our own setup; we are turning it into
-> something you can install.
+"Update started" is not a result. This package waits for the real end, tells it apart from the others and reports it one
+time, also when the computer restarts in between.
 
 ## Is it for you?
 
@@ -13,22 +13,75 @@ Follows a software update and reports once how it ended.
 - You want one message in chat, not ten
 - You have been told "done" by a script that had only started
 
-## What it will look like
+## Install
 
-```text
-10:41  update started        (no message)
-10:46  failed, rolled back   "Version 2.4 failed, 2.3 is running again."
+Python 3.10 or newer, no other dependency:
+
+```sh
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.0"
 ```
 
-## How it will behave
+## Use
 
-- Tells apart done, failed, rolled back, timed out and unknown.
-- Reports each result once, also after a restart.
-- Only watches: it cannot run commands or install anything.
+You write two small functions: `read` says where the update stands, `notify` sends the news. In this example the update
+script writes `running`, `done`, `failed` or `rolled_back` into `site-2.4.txt`:
 
-Built with: Python
+```python
+import time
+from pathlib import Path
 
-The code, its license and an installation guide will arrive together. Have a case it should cover? Open an issue, in
-English or Turkish.
+from haze_release import Follower, Status
+
+
+def read(name):
+    # Your source: a file, a web address, the GitHub API ...
+    return Status(Path(f"{name}.txt").read_text().strip())
+
+
+def notify(result):
+    # Your channel: chat, mail, a phone notification ...
+    print(f"{result.name}: {result.status}")
+
+
+follower = Follower("releases.db", read=read, notify=notify, timeout=3 * 60 * 60)
+follower.start("site-2.4")
+
+while True:
+    follower.check()
+    time.sleep(30)
+```
+
+You do not need a loop of your own: calling `check()` from cron or from a timer in your app works the same.
+
+## How an update can end
+
+| Status | Meaning |
+|---|---|
+| `Status.DONE` | It finished |
+| `Status.FAILED` | It failed |
+| `Status.ROLLED_BACK` | It failed and the old version is back |
+| `Status.TIMED_OUT` | It was still running when `timeout` was over |
+| `Status.UNKNOWN` | Its state could not be read when `timeout` was over |
+
+`read` returns `Status.RUNNING` while the update runs. When `read` raises an error or returns something else, that is
+logged and the next `check()` asks again.
+
+## Good to know
+
+- **One name, one update.** `start()` returns `False` for a name it has seen before, and changes nothing. Give a second
+  try a new name, such as `site-2.4-retry`.
+- **At most one message.** The end is saved before `notify` is called. If `notify` raises an error or the power goes out
+  while it runs, the message is not sent again, because it may have arrived. So a message can be lost, but it never comes
+  twice. If your channel needs retries, do them inside `notify`.
+- **Nothing is hidden.** `follower.history()` lists every update that ended; `notified` is `False` where nobody knows
+  whether the message arrived.
+- **It only watches.** It runs no command, installs nothing and opens no network connection. Your two functions do what
+  you write in them.
+- Several programs on one computer can use the same store file. Do not put it on a network drive.
+
+## Taking part
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how a change gets in, [SECURITY.md](SECURITY.md) how to report a security
+problem, and [CHANGELOG.md](CHANGELOG.md) what changed. Licensed under the [Apache License 2.0](LICENSE).
 
 More projects and videos: [yarimbyte](https://github.com/yarimbyte) · [YouTube](https://www.youtube.com/@yarimbyte) · [Instagram](https://www.instagram.com/yarimbyte)
