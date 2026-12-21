@@ -1,0 +1,22 @@
+name: target branch
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+permissions:
+  contents: read
+jobs:
+  target:
+    name: target branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Only develop goes into main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.event.pull_request.head.repo.full_name }}:${{ github.head_ref }}
+          DEVELOP: ${{ github.repository }}:develop
+        run: |
+          if [ "$BASE" = main ] && [ "$HEAD" != "$DEVELOP" ]; then
+            echo "::error::Open this pull request against develop: use Edit next to its title to change the base branch."
+            exit 1
+          fi
