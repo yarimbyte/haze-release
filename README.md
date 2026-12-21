@@ -18,7 +18,7 @@ time, also when the computer restarts in between.
 Python 3.10 or newer, no other dependency:
 
 ```sh
-pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.0"
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.1"
 ```
 
 ## Use

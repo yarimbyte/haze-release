@@ -18,7 +18,7 @@ Arada bilgisayar yeniden başlasa da aynı sonucu ikinci kez bildirmez.
 Python 3.10 ya da üstü yeter, başka kütüphane istemez:
 
 ```sh
-pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.0"
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.1"
 ```
 
 ## Kullanım
