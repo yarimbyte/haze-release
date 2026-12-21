@@ -53,6 +53,11 @@ while True:
 
 Döngü yazmanız şart değil: `check()` cron'dan ya da uygulamanızdaki bir zamanlayıcıdan çağrılınca da aynı çalışır.
 
+Yukarıdaki örnek bir kez sonuna kadar çalıştırıldı, sonra yeniden başlatıldı. `history.py`, `follower.history()`
+çıktısını yazdıran birkaç satır:
+
+![Terminal: güncellemenin bittiği bir kez bildiriliyor, yeniden başlatınca ikinci kez bildirilmiyor](images/terminal.png)
+
 ## Bir güncelleme nasıl bitebilir?
 
 | Durum | Anlamı |
