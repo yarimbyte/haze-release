@@ -2,7 +2,7 @@
 
 [🇬🇧 English](../README.md)
 
-"Güncelleme başladı" haber değildir. "Yayında" ya da "olmadı, geri alındı" haberdir. Bu araç gerçek sonu bekler ve tam bir kez söyler.
+Yazılım güncellemesini izler, nasıl bittiğini bir kez bildirir.
 
 > 🚧 **Yapım aşamasında: burada henüz kod yok.** İlk hâli kendi evimde çalışıyor, sizin de kurabileceğiniz bir şeye
 > dönüştürüyorum.
