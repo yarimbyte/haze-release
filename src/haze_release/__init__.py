@@ -20,6 +20,7 @@ __all__ = ["Follower", "Result", "Status"]
 logger = logging.getLogger(__name__)
 
 
+# A str as well, so read() may also return the plain text "done".
 class Status(str, Enum):
     """Where an update stands. Everything but ``RUNNING`` is an end."""
 
@@ -64,6 +65,7 @@ class Follower:
         notify: Callable[[Result], object],
         timeout: float,
     ) -> None:
+        # Written this way round so that NaN is refused too.
         if not timeout > 0:
             raise ValueError("timeout must be more than 0 seconds")
         # Absolute, so a later change of the working directory does not start a second, empty store.
@@ -93,12 +95,14 @@ class Follower:
                 "SELECT name, started_at FROM updates WHERE status = ? ORDER BY started_at, name",
                 (Status.RUNNING.value,),
             ).fetchall()
+        # The store is closed again here: read() may take long, and other processes need the file meanwhile.
         ended = []
         for name, started_at in running:
             status = self._look(name, started_at)
             if status is Status.RUNNING:
                 continue
             result = Result(name, status, started_at, time.time())
+            # Another process may have seen the same end; only the one that records it reports it.
             if self._claim(result):
                 ended.append(self._report(result))
         return ended
@@ -116,8 +120,10 @@ class Follower:
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
         """One transaction on a connection of its own, so threads and processes can share the store."""
+        # Seconds to wait for another process that is writing.
         db = sqlite3.connect(self._store, timeout=30)
         try:
+            # Commits, or rolls back on an error. It does not close the connection; that is what finally is for.
             with db:
                 yield db
         finally:
@@ -126,13 +132,16 @@ class Follower:
     def _look(self, name: str, started_at: float) -> Status:
         try:
             status = Status(self._read(name))
+        # read() is the caller's code: whatever it raises must not stop the other updates.
         except Exception:
             logger.warning("The state of %r could not be read.", name, exc_info=True)
             status = None
+        # An end that was read counts even after the timeout: it is what really happened.
         if status is not None and status is not Status.RUNNING:
             return status
         if time.time() - started_at < self._timeout:
             return Status.RUNNING
+        # Still running at the last look, or not readable at all: two different answers for the reader.
         return Status.UNKNOWN if status is None else Status.TIMED_OUT
 
     def _claim(self, result: Result) -> bool:
@@ -148,6 +157,7 @@ class Follower:
     def _report(self, result: Result) -> Result:
         try:
             self._notify(result)
+        # Not tried again: the message may have arrived before the error.
         except Exception:
             logger.exception("Reporting %r failed; the message may or may not have arrived.", result.name)
             return result
