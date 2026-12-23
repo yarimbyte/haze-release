@@ -2,7 +2,7 @@
 
 [🇬🇧 English](../README.md)
 
-Yazılım güncellemesini izler, nasıl bittiğini bir kez bildirir.
+Yazılım güncellemesinin ne getirdiğini söyler, güncellemeyi izler, nasıl bittiğini bir kez bildirir.
 
 "Güncelleme başladı" bir sonuç değildir. Bu paket gerçek sonu bekler, hangi son olduğunu ayırır ve bir kez bildirir.
 Arada bilgisayar yeniden başlasa da aynı sonucu ikinci kez bildirmez.
@@ -11,6 +11,7 @@ Arada bilgisayar yeniden başlasa da aynı sonucu ikinci kez bildirmez.
 
 - Site, sunucu ya da ev sistemi güncelleyip ekranın başından kalkıyorsanız
 - Sohbete on değil bir mesaj gelsin istiyorsanız
+- O mesaj yalnızca sürüm numarasını değil, yenilikleri de söylesin istiyorsanız
 - Daha yeni başlamış bir betikten "tamam" cevabı aldıysanız
 
 ## Kurulum
@@ -18,7 +19,7 @@ Arada bilgisayar yeniden başlasa da aynı sonucu ikinci kez bildirmez.
 Python 3.10 ya da üstü yeter, başka kütüphane istemez:
 
 ```sh
-pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.1"
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.2.0"
 ```
 
 ## Kullanım
@@ -58,6 +59,30 @@ Yukarıdaki örnek bir kez sonuna kadar çalıştırıldı, sonra yeniden başla
 
 ![Terminal: güncellemenin bittiği bir kez bildiriliyor, yeniden başlatınca ikinci kez bildirilmiyor](images/terminal.png)
 
+## Öncesi ve sonrası: yenilikler
+
+Sürümlerinizin notlarını ve iki sürüm numarasını verin. `whats_new` arada gelenleri seçer, en yenisi başta.
+Bunu yukarıdaki `start()` yerine şöyle verin:
+
+```python
+from haze_release import whats_new
+
+notes = {
+    "2.3": ["Sayfalar daha hızlı açılıyor"],
+    "2.4": ["Arama yazım hatasını anlıyor", "Koyu tema"],
+}
+coming = [line for lines in whats_new(notes, old="2.3", new="2.4").values() for line in lines]
+print("Gelecek:", ", ".join(coming))  # Gelecek: Arama yazım hatasını anlıyor, Koyu tema
+
+follower.start("site-2.4", news=coming)
+```
+
+Güncelleme bitince `notify` bunları `result.news` içinde bulur. Yalnızca `done` sonucunda doludur: başarısız olan ya da
+geri alınan güncelleme bir şey getirmemiştir.
+
+`read` nedenini de söyleyebilir. Yalnızca durum yerine `Report(Status.FAILED, detail="disk dolu")` döndürün, `notify` bunu
+`result.detail` içinde bulur. Dosya bu ayrıntıyı saklamaz, `history()` de göstermez.
+
 ## Bir güncelleme nasıl bitebilir?
 
 | Durum | Anlamı |
@@ -82,6 +107,10 @@ yazılır, sonraki `check()` yeniden sorar.
   bilinmiyorsa `notified` değeri `False` olur.
 - **Yalnızca izler.** Komut çalıştırmaz, bir şey kurmaz, ağ bağlantısı açmaz. İki fonksiyonunuz ise ne yazdıysanız onu
   yapar.
+- **Kendi veritabanınız.** Dosya yolu yerine `Store`'un iki metodunu taşıyan bir nesne verebilirsiniz: `running()`
+  bitmemiş güncellemeleri verir, `finish(result, notify)` sonucu kaydeder ve `notify`'ı çağırır. Mesaj da aynı
+  veritabanına yazılıyorsa ikisini tek işlemde (transaction) yapın; gönderilemeyen mesajı sonraki `check()` gönderir.
+  Güncellemeleri o zaman kendiniz ekler ve listelersiniz; `start()` ve `history()` dosya içindir.
 - Aynı bilgisayardaki birden çok program aynı kayıt dosyasını kullanabilir. Dosyayı ağ sürücüsüne koymayın.
 
 ## Katılmak isterseniz
