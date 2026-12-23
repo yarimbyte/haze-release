@@ -2,7 +2,7 @@
 
 [🇹🇷 Türkçe](docs/README.tr.md)
 
-Follows a software update and reports once how it ended.
+Says what a software update brings, follows it and reports once how it ended.
 
 "Update started" is not a result. This package waits for the real end, tells it apart from the others and reports it one
 time, also when the computer restarts in between.
@@ -11,6 +11,7 @@ time, also when the computer restarts in between.
 
 - You update a website, a server or a home system and walk away from the screen
 - You want one message in chat, not ten
+- You want that message to say what is new, not only a version number
 - You have been told "done" by a script that had only started
 
 ## Install
@@ -18,7 +19,7 @@ time, also when the computer restarts in between.
 Python 3.10 or newer, no other dependency:
 
 ```sh
-pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.1.1"
+pip install "haze-release @ git+https://github.com/yarimbyte/haze-release@v0.2.0"
 ```
 
 ## Use
@@ -58,6 +59,30 @@ The example above, run once to the end and then started again. `history.py` is a
 
 ![A terminal: the update is reported as done once, and nothing is reported after a restart](docs/images/terminal.png)
 
+## Before and after: what is new
+
+Give the notes of your versions and the two version numbers. `whats_new` picks what comes in between, newest first.
+Hand it to `start()`, in place of the `start()` above:
+
+```python
+from haze_release import whats_new
+
+notes = {
+    "2.3": ["Pages load faster"],
+    "2.4": ["Search finds typos", "Dark mode"],
+}
+coming = [line for lines in whats_new(notes, old="2.3", new="2.4").values() for line in lines]
+print("Coming:", ", ".join(coming))  # Coming: Search finds typos, Dark mode
+
+follower.start("site-2.4", news=coming)
+```
+
+When the update ends, `notify` finds them in `result.news`. They are there only when it is `done`: a failed or rolled
+back update brought nothing.
+
+`read` can also say why. Return `Report(Status.FAILED, detail="disk full")` instead of the status alone, and `notify`
+finds it in `result.detail`. The file does not keep the detail, so `history()` does not show it.
+
 ## How an update can end
 
 | Status | Meaning |
@@ -82,6 +107,10 @@ logged and the next `check()` asks again.
   whether the message arrived.
 - **It only watches.** It runs no command, installs nothing and opens no network connection. Your two functions do what
   you write in them.
+- **Your own database.** Instead of a file path you can pass an object with the two methods of `Store`: `running()`
+  lists the updates that have not ended, `finish(result, notify)` records an end and calls `notify`. When the message
+  goes into the same database, do both in one transaction, and one that fails is sent by the next `check()`. You add and
+  list the updates yourself then; `start()` and `history()` are for the file.
 - Several programs on one computer can use the same store file. Do not put it on a network drive.
 
 ## Taking part

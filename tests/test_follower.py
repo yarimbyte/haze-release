@@ -1,14 +1,16 @@
 import logging
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from haze_release import Follower, Result, Status
+from haze_release import Follower, Report, Result, Status, Update, whats_new
 
 HOUR = 3600
 
@@ -177,6 +179,218 @@ class FollowerTest(unittest.TestCase):
         follower.start("site-2.4")
         os.chdir(tempfile.gettempdir())
         self.assertFalse(follower.start("site-2.4"))
+
+
+    def test_a_done_update_says_what_it_brought(self):
+        follower = self.follower()
+        follower.start("site-2.4", news=["Search finds typos", "Dark mode"])
+        self.assertEqual([update.news for update in follower.running()], [("Search finds typos", "Dark mode")])
+        self.state["site-2.4"] = Status.DONE
+        follower.check()
+        self.assertEqual(self.told[0].news, ("Search finds typos", "Dark mode"))
+        self.assertEqual(follower.history()[0].news, ("Search finds typos", "Dark mode"))
+        self.assertEqual(follower.running(), [])
+
+    def test_an_update_that_did_not_end_well_brought_nothing(self):
+        for status in (Status.FAILED, Status.ROLLED_BACK, Status.TIMED_OUT, Status.UNKNOWN):
+            for answer in (status, Report(status, news=("Dark mode",))):
+                with self.subTest(answer=answer):
+                    self.told.clear()
+                    self.store = self.folder / f"{status}-{type(answer).__name__}.db"
+                    follower = self.follower()
+                    follower.start("site-2.4", news=["Dark mode"])
+                    self.state["site-2.4"] = answer
+                    follower.check()
+                    self.assertEqual([(r.status, r.news) for r in self.told], [(status, ())])
+                    self.assertEqual(follower.history()[0].news, ())
+
+    def test_a_result_made_with_the_plain_text_of_a_status_keeps_its_news(self):
+        self.assertEqual(Result("site-2.4", "done", 0.0, 1.0, news=("Dark mode",)).news, ("Dark mode",))
+        self.assertEqual(Result("site-2.4", "failed", 0.0, 1.0, news=("Dark mode",)).news, ())
+
+    def test_a_report_carries_its_detail_and_the_news_that_really_came(self):
+        follower = self.follower()
+        follower.start("site-2.4", news=["Search finds typos", "Dark mode"])
+        self.state["site-2.4"] = Report(Status.DONE, detail={"took": 40}, news=("Dark mode",))
+        follower.check()
+        self.assertEqual((self.told[0].detail, self.told[0].news), ({"took": 40}, ("Dark mode",)))
+
+    def test_the_last_detail_of_a_running_update_comes_with_the_timeout(self):
+        follower = self.follower()
+        follower.start("site-2.4")
+        self.state["site-2.4"] = Report(Status.RUNNING, detail="step 3 of 7")
+        self.assertEqual(follower.check(), [])
+        self.now += HOUR
+        follower.check()
+        self.assertEqual((self.told[0].status, self.told[0].detail), (Status.TIMED_OUT, "step 3 of 7"))
+
+    def test_news_that_cannot_be_read_is_asked_for_again_and_holds_up_nobody(self):
+        follower = self.follower()
+        follower.start("a", news=["Dark mode"])
+        follower.start("b")
+        self.state["b"] = Status.DONE
+        for wrong in (5, "Dark mode", [1]):
+            self.state["a"] = Report(Status.DONE, news=wrong)
+            follower.check()
+        self.assertEqual(self.told_statuses(), [("b", Status.DONE)])
+        self.now += HOUR
+        follower.check()
+        self.assertEqual((self.told[1].status, self.told[1].news), (Status.UNKNOWN, ()))
+
+    def test_one_text_is_not_taken_for_a_list_of_news(self):
+        with self.assertRaises(TypeError):
+            self.follower().start("site-2.4", news="Dark mode")
+
+    def test_the_caller_can_give_the_time(self):
+        follower = self.follower()
+        follower.start("site-2.4")
+        self.state["site-2.4"] = Status.RUNNING
+        self.assertEqual(follower.check(now=self.now + HOUR - 1), [])
+        [result] = follower.check(now=self.now + HOUR)
+        self.assertEqual((result.status, result.ended_at), (Status.TIMED_OUT, self.now + HOUR))
+
+    def test_a_store_file_of_the_first_version_goes_on_and_the_first_version_can_still_use_it(self):
+        db = sqlite3.connect(self.store)
+        self.addCleanup(db.close)
+        db.execute(
+            "CREATE TABLE updates (name TEXT PRIMARY KEY, status TEXT NOT NULL,"
+            " started_at REAL NOT NULL, ended_at REAL, notified INTEGER NOT NULL DEFAULT 0)"
+        )
+        add = "INSERT INTO updates (name, status, started_at) VALUES (?, 'running', ?)"
+        db.execute(add, ("old", self.now))
+        db.commit()
+        follower = self.follower()
+        # What 0.1 writes, after the file was opened by this version.
+        db.execute(add, ("old-again", self.now))
+        db.commit()
+        self.state.update({"old": Status.DONE, "old-again": Status.DONE})
+        self.assertEqual([(r.name, r.news) for r in follower.check()], [("old", ()), ("old-again", ())])
+
+    def test_an_update_the_first_version_ended_as_failed_brought_nothing(self):
+        follower = self.follower()
+        follower.start("site-2.4", news=["Dark mode"])
+        db = sqlite3.connect(self.store)
+        self.addCleanup(db.close)
+        # 0.1 does not know the news, so it leaves them in the row.
+        db.execute("UPDATE updates SET status = 'failed', ended_at = ?", (self.now,))
+        db.commit()
+        self.assertEqual([(r.status, r.news) for r in follower.history()], [(Status.FAILED, ())])
+
+    def test_a_program_that_may_only_read_the_file_can_show_the_history(self):
+        follower = self.follower()
+        follower.start("site-2.4")
+        self.state["site-2.4"] = Status.DONE
+        follower.check()
+        connect = sqlite3.connect
+        address = f"{self.store.resolve().as_uri()}?mode=ro"
+        with mock.patch("haze_release.sqlite3.connect", lambda path, **more: connect(address, uri=True, **more)):
+            self.assertEqual([r.name for r in self.follower().history()], ["site-2.4"])
+
+
+class OwnStoreTest(unittest.TestCase):
+    """A program that keeps its updates in its own database."""
+
+    class Rows:
+        """Records the end and sends the message together: when sending fails, neither has happened."""
+
+        def __init__(self):
+            self.open = {"site-2.4": Update("site-2.4", 0.0, ("Dark mode",))}
+
+        def running(self):
+            return self.open.values()
+
+        def finish(self, result, notify):
+            if result.name not in self.open:
+                return None
+            notify(result)
+            del self.open[result.name]
+            return replace(result, notified=True)
+
+    def setUp(self):
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+
+    def test_a_message_that_fails_is_sent_by_the_next_check(self):
+        told = []
+        broken = [OSError("database away")]
+
+        def notify(result):
+            if broken:
+                raise broken.pop()
+            told.append(result)
+
+        follower = Follower(self.Rows(), read=lambda name: Status.DONE, notify=notify, timeout=HOUR)
+        with self.assertRaises(OSError):
+            follower.check(now=1.0)
+        self.assertEqual([update.name for update in follower.running()], ["site-2.4"])
+        follower.check(now=2.0)
+        follower.check(now=3.0)
+        self.assertEqual([(r.name, r.news, r.ended_at) for r in told], [("site-2.4", ("Dark mode",), 2.0)])
+
+    def test_an_update_that_cannot_be_recorded_does_not_hold_up_the_others(self):
+        rows = self.Rows()
+        rows.open["site-2.5"] = Update("site-2.5", 0.0)
+        told = []
+
+        def notify(result):
+            if result.name == "site-2.4":
+                raise OSError("database away")
+            told.append(result.name)
+
+        follower = Follower(rows, read=lambda name: Status.DONE, notify=notify, timeout=HOUR)
+        with self.assertRaises(OSError):
+            follower.check()
+        self.assertEqual((told, list(rows.open)), (["site-2.5"], ["site-2.4"]))
+
+    def test_an_end_the_store_had_already_is_not_returned(self):
+        rows = self.Rows()
+
+        def read(name):
+            rows.open = {}
+            return Status.DONE
+
+        told = []
+        self.assertEqual(Follower(rows, read=read, notify=told.append, timeout=HOUR).check(), [])
+        self.assertEqual(told, [])
+
+    def test_starting_and_the_history_are_its_own(self):
+        follower = Follower(self.Rows(), read=lambda name: Status.DONE, notify=print, timeout=HOUR)
+        with self.assertRaises(TypeError):
+            follower.start("site-2.5")
+        with self.assertRaises(TypeError):
+            follower.history()
+
+
+class WhatsNewTest(unittest.TestCase):
+    NOTES = {"2.9.0": ["a"], "2.10.0": ["b"], "2.10.1": ["c"], "3.0.0": ["d"]}
+
+    def test_the_notes_between_two_versions_newest_first(self):
+        self.assertEqual(list(whats_new(self.NOTES, "2.9.0", "2.10.1").items()), [("2.10.1", ["c"]), ("2.10.0", ["b"])])
+
+    def test_an_old_version_without_notes_still_marks_the_place(self):
+        self.assertEqual(list(whats_new(self.NOTES, "2.9.5", "3.0.0")), ["3.0.0", "2.10.1", "2.10.0"])
+
+    def test_going_back_or_staying_brings_nothing(self):
+        self.assertEqual(whats_new(self.NOTES, "3.0.0", "2.9.0"), {})
+        self.assertEqual(whats_new(self.NOTES, "3.0.0", "3.0.0"), {})
+
+    def test_when_the_old_version_is_not_known_only_the_new_one_is_named(self):
+        self.assertEqual(whats_new(self.NOTES, None, "2.10.0"), {"2.10.0": ["b"]})
+        self.assertEqual(whats_new(self.NOTES, None, "9.0"), {})
+
+    def test_versions_are_read_as_people_write_them(self):
+        self.assertEqual(list(whats_new({"v2.4": 1, "2.5.0+build7": 2}, "2.4.0", "v2.5")), ["2.5.0+build7"])
+
+    def test_a_version_before_the_release_comes_before_it(self):
+        notes = {"2.5.0": 1, "2.5.0-beta.2": 2, "2.5.0-beta.10": 3, "2.5.0-rc": 4}
+        self.assertEqual(list(whats_new(notes, "2.4", "2.5")), ["2.5.0", "2.5.0-rc", "2.5.0-beta.10", "2.5.0-beta.2"])
+        self.assertEqual(list(whats_new(notes, "2.4", "2.5.0-beta.10")), ["2.5.0-beta.10", "2.5.0-beta.2"])
+        self.assertEqual(list(whats_new(notes, "2.5.0-rc", "2.5.0")), ["2.5.0"])
+
+    def test_a_name_that_is_not_a_version_is_refused(self):
+        for notes, old, new in (({"soon": 1}, "1.0", "2.0"), ({}, "spring", "2.0"), ({}, "1.0", "")):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                whats_new(notes, old, new)
 
 
 class ProcessTest(unittest.TestCase):
