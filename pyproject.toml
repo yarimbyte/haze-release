@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "haze-release"
 dynamic = ["version"]
-description = "Follows a software update and reports once how it ended"
+description = "Says what a software update brings and reports once how it ended"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
